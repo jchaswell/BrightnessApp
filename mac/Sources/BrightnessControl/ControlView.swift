@@ -21,8 +21,11 @@ struct ControlView: View {
                                                        set: { model.setStartsAtLogin($0) }))
             Divider()
             SettingRow("Dim the MacBook's own screen", isOn: $model.includeBuiltIn)
-            Divider()
-            SettingRow("Tint with an overlay", detail: "Turn on if the colors don't change", isOn: $model.useOverlay)
+            if !model.needsOverlay {
+                Divider()
+                SettingRow("Tint with an overlay", detail: "Turn on if the colors don't change",
+                           isOn: $model.useOverlay)
+            }
         }
         .card()
     }
@@ -72,6 +75,7 @@ struct ChannelCard: View {
                 }
                 DayChart(schedule: channel.schedule, minute: model.minute)
             }
+            .compositingGroup()
             .opacity(isPaused ? 0.35 : 1)
             .disabled(isPaused)
             HStack {
@@ -99,7 +103,7 @@ struct ChannelCard: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(style.title).font(.headline)
-                Text(status.text).font(.caption).foregroundStyle(status.isWarning ? Color.orange : .secondary)
+                Text(status.text).font(.caption).foregroundStyle(status.isWarning ? Color.warning : .secondary)
             }
             Spacer()
             Text(isPaused ? "Off" : channel.kind.format(channel.value))
@@ -167,6 +171,14 @@ func clockTime(_ minute: Int) -> String {
 /// A date with the given time of day, on a day without a clock change.
 func clockDate(_ minute: Int) -> Date {
     Calendar.current.date(from: DateComponents(year: 2001, month: 1, day: 1, hour: minute / 60, minute: minute % 60))!
+}
+
+extension Color {
+    /// Orange that stays readable as small text on a light background.
+    static let warning = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? .systemOrange : NSColor(srgbRed: 0.7, green: 0.35, blue: 0, alpha: 1)
+    })
 }
 
 private extension View {
@@ -243,12 +255,17 @@ private struct DayChart: View {
             }
             .frame(height: 48)
             .background(alignment: .bottom) { Rectangle().fill(Color.primary.opacity(0.15)).frame(height: 1) }
-            HStack {
-                ForEach([0, 360, 720, 1080, 1439], id: \.self) { mark in
-                    if mark > 0 { Spacer() }
-                    Text(clockDate(mark == 1439 ? 0 : mark).formatted(.dateTime.hour()))
+            GeometryReader { space in
+                ForEach([0, 6, 12, 18, 24], id: \.self) { hour in
+                    let width: CGFloat = 50
+                    let center = space.size.width * CGFloat(hour) / 24
+                    // The outer labels line up with the edges, the others with their time.
+                    Text(clockDate(hour % 24 * 60).formatted(.dateTime.hour()))
+                        .frame(width: width, alignment: hour == 0 ? .leading : hour == 24 ? .trailing : .center)
+                        .offset(x: hour == 0 ? 0 : hour == 24 ? center - width : center - width / 2)
                 }
             }
+            .frame(height: 13)
             .font(.caption2)
             .foregroundStyle(.secondary)
         }

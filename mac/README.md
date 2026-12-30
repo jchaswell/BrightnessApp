@@ -32,8 +32,9 @@ click the Dock icon to get the window back. Quit stops it and removes the tint.
   color alone while Night Shift is on or has a schedule. Brightness carries on as normal.
 - **Dim the MacBook's own screen** is on at first. That screen never
   goes below 1%, because 0% would turn it off. External monitors do get 0%.
-- **Tint with an overlay** is for Macs where macOS ignores color tables. The app turns it
-  on by itself for M5 Pro, M5 Max and MacBook Neo. The mouse pointer may stay untinted.
+- **Tint with an overlay** is for Macs where the colors don't change without it. M5 Pro,
+  M5 Max and MacBook Neo always use the overlay, because macOS ignores color tables there,
+  so they don't show this setting. The mouse pointer may stay untinted.
 
 ## Schedules
 

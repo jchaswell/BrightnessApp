@@ -36,7 +36,7 @@ struct ScheduleEditor: View {
             .frame(height: min(CGFloat(max(rows.count, 1)) * 34, 340))
             Button { addRow() } label: { Label("Add Time", systemImage: "plus") }
             if let message = error ?? (hasDuplicates ? "Two settings have the same time." : nil) {
-                Text(message).font(.callout).foregroundStyle(.orange)
+                Text(message).font(.callout).foregroundStyle(Color.warning)
             }
             Divider()
             HStack {

@@ -38,6 +38,8 @@ final class AppModel: ObservableObject {
         static let useOverlay = "useOverlayTint"
     }
 
+    /// This Mac ignores color tables, so the overlay is the only tint and not a choice.
+    let needsOverlay = ScreenTint.needsOverlay(chip: ScreenTint.chip)
     private let monitors = ExternalMonitors()
     private let tint: ScreenTint
     private var shownKelvin = ColorTemperature.neutral
@@ -48,8 +50,7 @@ final class AppModel: ObservableObject {
     init() {
         let defaults = UserDefaults.standard
         includeBuiltIn = defaults.object(forKey: Keys.includeBuiltIn) as? Bool ?? true
-        let overlay = defaults.object(forKey: Keys.useOverlay) as? Bool
-            ?? ScreenTint.needsOverlay(chip: ScreenTint.chip)
+        let overlay = needsOverlay || defaults.bool(forKey: Keys.useOverlay)
         useOverlay = overlay
         tint = ScreenTint(usesOverlay: overlay)
     }
