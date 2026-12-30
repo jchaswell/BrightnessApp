@@ -64,6 +64,8 @@ struct ChannelCard: View {
 
     private var style: ChannelStyle { ChannelStyle(kind: channel.kind) }
     private var isPaused: Bool { channel.kind == .color && model.nightShift != .off }
+    /// All text goes grey while Night Shift has the color.
+    private var textColor: Color { isPaused ? .secondary : .primary }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -79,12 +81,12 @@ struct ChannelCard: View {
             .opacity(isPaused ? 0.35 : 1)
             .disabled(isPaused)
             HStack {
-                Toggle("Override schedule", isOn: $channel.isOverridden)
+                Toggle(isOn: $channel.isOverridden) { Text("Override schedule").foregroundStyle(textColor) }
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .disabled(isPaused)
                 Spacer()
-                Button("Edit Schedule…") { isEditing = true }
+                Button { isEditing = true } label: { Text("Edit Schedule…").foregroundStyle(textColor) }
             }
         }
         .card()
@@ -102,14 +104,14 @@ struct ChannelCard: View {
                 .background(style.badge, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(style.title).font(.headline)
-                Text(status.text).font(.caption).foregroundStyle(status.isWarning ? Color.warning : .secondary)
+                Text(style.title).font(.headline).foregroundStyle(textColor)
+                Text(status.text).font(.caption).foregroundStyle(status.isWarning ? Color.warning : Color.secondary)
             }
             Spacer()
             Text(isPaused ? "Off" : channel.kind.format(channel.value))
                 .font(.system(size: 28, weight: .semibold, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(isPaused ? .secondary : .primary)
+                .foregroundStyle(textColor)
         }
     }
 
@@ -126,12 +128,16 @@ struct ChannelCard: View {
     private var nightShiftNote: some View {
         HStack(spacing: 8) {
             Image(systemName: "moon.fill").foregroundStyle(.indigo).accessibilityHidden(true)
-            Text(model.nightShift == .on ? "Night Shift is on, so macOS sets the color."
-                                         : "Night Shift has a schedule, so macOS sets the color.")
+            Text(model.nightShift == .on ? "Night Shift is on and sets the color."
+                                         : "Night Shift's schedule sets the color.")
                 .font(.callout)
+                .foregroundStyle(textColor)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
-            Button("Settings…") {
+            Button {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension")!)
+            } label: {
+                Text("Settings…").foregroundStyle(textColor)
             }
             .controlSize(.small)
         }

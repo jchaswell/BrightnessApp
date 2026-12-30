@@ -54,7 +54,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Window
 
     private func setUpWindow() {
-        window = NSWindow(contentViewController: NSHostingController(rootView: ControlView(model: model)))
+        let content = NSHostingController(rootView: ControlView(model: model))
+        // Lets the window grow when the Night Shift note appears.
+        content.sizingOptions = .preferredContentSize
+        window = NSWindow(contentViewController: content)
         window.title = "BrightnessControl"
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.titlebarAppearsTransparent = true

@@ -18,6 +18,7 @@ enum Snapshots {
                  to: folder.appendingPathComponent("editor-dark.png"))
         model.nightShift = .scheduled
         model.brightness.isOverridden = true
+        try draw(ControlView(model: model), .darkAqua, to: folder.appendingPathComponent("window-dark-night-shift.png"))
         try draw(ControlView(model: model), .aqua, to: folder.appendingPathComponent("window-light-night-shift.png"))
     }
 
