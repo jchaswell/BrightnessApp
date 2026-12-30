@@ -1,0 +1,111 @@
+import AppKit
+import Combine
+import SwiftUI
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let model = AppModel()
+    private var window: NSWindow!
+    private var statusItem: NSStatusItem!
+    private let summaryItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let overrideItem = NSMenuItem(title: "Override Schedule", action: #selector(toggleOverride), keyEquivalent: "")
+    private var observers: Set<AnyCancellable> = []
+    private var pendingRefresh: DispatchWorkItem?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        do { try ScheduleFile.createIfMissing() } catch { NSAlert(error: error).runModal() }
+        setUpWindow()
+        setUpMenuBar()
+        model.start()
+
+        // Monitors ignore DDC for a moment after waking or being plugged in.
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+            .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidWakeNotification))
+            .merge(with: NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification))
+            .sink { [weak self] _ in self?.refreshSoon() }
+            .store(in: &observers)
+
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let openedAtLogin = event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        if !openedAtLogin { showWindow() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        model.stop()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        showWindow()
+        return false
+    }
+
+    private func refreshSoon() {
+        pendingRefresh?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.model.refresh() }
+        pendingRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
+    }
+
+    // MARK: Window
+
+    private func setUpWindow() {
+        window = NSWindow(contentViewController: NSHostingController(rootView: ControlView(model: model)))
+        window.title = "BrightnessControl"
+        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.isReleasedWhenClosed = false
+        window.center()
+    }
+
+    @objc private func showWindow() {
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: Menu bar
+
+    private func setUpMenuBar() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let menu = NSMenu()
+        menu.delegate = self
+        summaryItem.isEnabled = false
+        menu.addItem(summaryItem)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Show", action: #selector(showWindow), keyEquivalent: ""))
+        menu.addItem(overrideItem)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        for item in menu.items where item.action != #selector(NSApplication.terminate(_:)) { item.target = self }
+        statusItem.menu = menu
+
+        model.$brightness.combineLatest(model.$kelvin)
+            .sink { [weak self] in self?.updateMenuBar(brightness: $0, kelvin: $1) }
+            .store(in: &observers)
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        overrideItem.state = model.overrideSchedule ? .on : .off
+    }
+
+    @objc private func toggleOverride() {
+        model.overrideSchedule.toggle()
+    }
+
+    private func updateMenuBar(brightness: Int, kelvin: Int) {
+        let summary = "Brightness \(brightness)%, \(kelvin)K"
+        summaryItem.title = summary
+        statusItem.button?.image = Self.gauge(brightness)
+        statusItem.button?.toolTip = "Brightness Control: \(summary)"
+        statusItem.button?.setAccessibilityLabel("Brightness Control: \(summary)")
+    }
+
+    /// The Windows tray icon: a black box that fills with yellow from the bottom.
+    private static func gauge(_ percent: Int) -> NSImage {
+        NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: NSRect(x: 1, y: 1, width: 16, height: 16), xRadius: 3, yRadius: 3).fill()
+            NSColor.yellow.setFill()
+            NSRect(x: 3, y: 3, width: 12, height: 12 * CGFloat(percent) / 100).fill()
+            return true
+        }
+    }
+}

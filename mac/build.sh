@@ -1,0 +1,14 @@
+#!/bin/bash
+# Builds mac/build/BrightnessControl.app. Needs Xcode or its Command Line Tools.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+swift build -c release --arch arm64
+app=build/BrightnessControl.app
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$(swift build -c release --arch arm64 --show-bin-path)/BrightnessControl" "$app/Contents/MacOS/"
+cp Info.plist "$app/Contents/"
+cp schedule.txt "$app/Contents/Resources/"
+codesign --force --sign - "$app"
+echo "Built mac/$app"
