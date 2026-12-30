@@ -22,8 +22,8 @@ adjust brightness" in System Settings > Displays also competes with the schedule
 
 ## Use
 
-The app lives in the menu bar. Closing the window keeps it running; use Quit in the
-menu to stop it, which also removes the tint.
+The app has a Dock icon and a gauge in the menu bar. Closing the window keeps it running;
+click the Dock icon to get the window back. Quit stops it and removes the tint.
 
 - **Sliders** change brightness and color temperature at once. The schedule takes over
   again within a minute unless **Override Schedule?** is checked.
