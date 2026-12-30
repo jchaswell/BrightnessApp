@@ -39,8 +39,10 @@ jobs:
             sleep 2
           done
           screencapture -x shots/after-quit.png
+          python3 mac/Tests/check_overlay.py shots/table.png shots/overlay.png
       - run: ditto -c -k --keepParent mac/build/BrightnessControl.app BrightnessControl.zip
       - uses: actions/upload-artifact@v4
+        if: always()
         with: { name: screenshots, path: shots }
       - uses: actions/upload-artifact@v4
         with: { name: BrightnessControl, path: BrightnessControl.zip }
