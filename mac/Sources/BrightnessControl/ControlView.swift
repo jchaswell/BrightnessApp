@@ -64,7 +64,7 @@ struct ChannelCard: View {
 
     private var style: ChannelStyle { ChannelStyle(kind: channel.kind) }
     private var isPaused: Bool { channel.kind == .color && model.nightShift != .off }
-    /// All text goes grey while Night Shift has the color.
+    /// All text but the Night Shift note goes grey while Night Shift has the color.
     private var textColor: Color { isPaused ? .secondary : .primary }
 
     var body: some View {
@@ -131,13 +131,10 @@ struct ChannelCard: View {
             Text(model.nightShift == .on ? "Night Shift is on and sets the color."
                                          : "Night Shift's schedule sets the color.")
                 .font(.callout)
-                .foregroundStyle(textColor)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
-            Button {
+            Button("Settings…") {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension")!)
-            } label: {
-                Text("Settings…").foregroundStyle(textColor)
             }
             .controlSize(.small)
         }
