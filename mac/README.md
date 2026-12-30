@@ -17,35 +17,38 @@ Every push that changes `mac/` also builds the app on GitHub, as the
 `BrightnessControl` download on the run's page. It is not notarized, so macOS blocks
 that copy the first time. Allow it in System Settings > Privacy & Security.
 
-Turn off f.lux and Night Shift while you use it, or the tints add up. "Automatically
-adjust brightness" in System Settings > Displays also competes with the schedule.
+Turn off f.lux while you use it, or the tints add up. "Automatically adjust brightness" in
+System Settings > Displays also competes with the schedule.
 
 ## Use
 
 The app has a Dock icon and a gauge in the menu bar. Closing the window keeps it running;
 click the Dock icon to get the window back. Quit stops it and removes the tint.
 
-- **Sliders** change brightness and color temperature at once. The schedule takes over
-  again within a minute unless **Override Schedule?** is checked.
-- **Include the MacBook's own screen in brightness** is on at first. That screen never
+- **Brightness and color temperature** each have their own slider, schedule and override.
+  A slider you move goes back to the schedule within a minute unless its **Override
+  schedule** is on.
+- **Night Shift** always wins. The app checks it before every color change, and leaves the
+  color alone while Night Shift is on or has a schedule. Brightness carries on as normal.
+- **Dim the MacBook's own screen** is on at first. That screen never
   goes below 1%, because 0% would turn it off. External monitors do get 0%.
 - **Tint with an overlay** is for Macs where macOS ignores color tables. The app turns it
   on by itself for M5 Pro, M5 Max and MacBook Neo. The mouse pointer may stay untinted.
 
-## Schedule
+## Schedules
 
-**Open Schedule File** opens
-`~/Library/Application Support/BrightnessControl/schedule.txt`. Edits apply within a minute.
+**Edit Schedule…** changes the times in the app. They are stored as two text files in
+`~/Library/Application Support/BrightnessControl/`, and edits there apply within a minute:
 
 ```
-# HHMM brightness color_temperature
-2000 40 3800
-2200 1 2700
+# schedule.txt: HHMM brightness      # color-schedule.txt: HHMM color_temperature
+2000 40                              2000 3800
+2200 1                               2200 2700
 ```
 
-The color temperature is in kelvin, from 1900 (warmest) to 6500 (normal). It is optional,
-so a schedule file from the Windows app works as it is, and the Windows app ignores the
-extra column.
+Color temperature is in kelvin, from 1900 (warmest) to 6500 (normal). `schedule.txt` has the
+same format as on Windows. A file from version 1, with both values on each line, is split
+once, and the original is kept as `schedule-version-1.txt`.
 
 ## If a monitor doesn't respond
 

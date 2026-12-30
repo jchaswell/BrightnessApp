@@ -1,4 +1,5 @@
 import AppKit
+import CPrivateDisplay
 
 if CommandLine.arguments.contains("--diagnose") {
     let chip = ScreenTint.chip
@@ -9,6 +10,8 @@ if CommandLine.arguments.contains("--diagnose") {
     for id in Displays.active() {
         print("Display \(id): \(MainActor.assumeIsolated { ScreenTint.describeTable(id) })")
     }
+    let nightShift = NightShiftRead()
+    print("Night Shift: " + (nightShift.readable ? "on \(nightShift.on), scheduled \(nightShift.scheduled)" : "can't be read"))
     let monitors = ExternalMonitors.describe()
     print("External monitors with a DDC channel: \(monitors.count)")
     for line in monitors { print("- \(line)") }
@@ -16,6 +19,11 @@ if CommandLine.arguments.contains("--diagnose") {
 }
 
 let app = NSApplication.shared
+if let flag = CommandLine.arguments.firstIndex(of: "--snapshot"), flag + 1 < CommandLine.arguments.count {
+    let folder = URL(fileURLWithPath: CommandLine.arguments[flag + 1])
+    try MainActor.assumeIsolated { try Snapshots.write(to: folder) }
+    exit(0)
+}
 let delegate = MainActor.assumeIsolated { AppDelegate() }
 app.delegate = delegate
 app.setActivationPolicy(.regular)

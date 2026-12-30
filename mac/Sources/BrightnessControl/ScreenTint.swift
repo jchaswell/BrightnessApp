@@ -16,12 +16,12 @@ final class ScreenTint {
     private var overlays: [NSWindow] = []
     private var kelvin = ColorTemperature.neutral
     private var layout: [String] = []
+    private var tablesChanged = false
 
     var usesOverlay: Bool {
         didSet {
             guard usesOverlay != oldValue else { return }
-            CGDisplayRestoreColorSyncSettings()
-            removeOverlays()
+            reset()
             apply(kelvin)
         }
     }
@@ -46,11 +46,14 @@ final class ScreenTint {
     func apply(_ kelvin: Int) {
         self.kelvin = kelvin
         refreshLayout()
+        // Without a tint, leave the screens alone, so that Night Shift can have them.
+        guard kelvin < ColorTemperature.neutral else { return reset() }
         if usesOverlay { applyOverlay() } else { applyTables() }
     }
 
     func reset() {
-        CGDisplayRestoreColorSyncSettings()
+        if tablesChanged { CGDisplayRestoreColorSyncSettings() }
+        tablesChanged = false
         removeOverlays()
     }
 
@@ -59,8 +62,7 @@ final class ScreenTint {
         let current = NSScreen.screens.map { "\($0.displayID) \($0.frame)" }
         guard current != layout else { return }
         layout = current
-        removeOverlays()
-        CGDisplayRestoreColorSyncSettings()
+        reset()
         baseTables = [:]
     }
 
@@ -68,6 +70,7 @@ final class ScreenTint {
 
     private func applyTables() {
         let gain = ColorTemperature.gain(kelvin: kelvin)
+        tablesChanged = true
         for id in Displays.active() {
             // Scale the screen's own calibration rather than replace it.
             guard let base = baseTables[id] ?? Self.readTable(id) else { continue }
@@ -104,7 +107,6 @@ final class ScreenTint {
     // MARK: Overlay
 
     private func applyOverlay() {
-        guard kelvin < ColorTemperature.neutral else { return removeOverlays() }
         if overlays.isEmpty { overlays = NSScreen.screens.map(Self.makeOverlay) }
         let gain = ColorTemperature.gain(kelvin: kelvin)
         let color = CGColor(srgbRed: gain.red, green: gain.green, blue: gain.blue, alpha: 1)

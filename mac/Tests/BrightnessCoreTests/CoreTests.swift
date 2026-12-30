@@ -2,28 +2,50 @@ import XCTest
 @testable import BrightnessCore
 
 final class ScheduleTests: XCTestCase {
-    func testWindowsFileWithStrayColumnKeepsOnePercentAndNeutralColor() {
-        let schedule = Schedule(text: "# comment\n2100 20\n2200 1 0\r\n2300 0\n")
+    func testWindowsFileKeepsOnePercent() {
+        let schedule = Schedule(kind: .brightness, text: "# comment\r\n2100 20\r\n2200 1 0\r\n2300 0\r\n")
         XCTAssertEqual(schedule.badLines, [])
-        XCTAssertEqual(schedule.entry(atMinute: 22 * 60 + 30),
-                       ScheduleEntry(minuteOfDay: 1320, brightness: 1, kelvin: 6500))
+        XCTAssertEqual(schedule.entry(atMinute: 22 * 60 + 30), ScheduleEntry(minuteOfDay: 1320, value: 1))
+        XCTAssertNil(Schedule.splitCombined("2200 1 0\n2300 0"))
     }
 
     func testLookupBoundariesAndWrap() {
-        let schedule = Schedule(text: "2300 0 2300\n0500 100 6500\n17 90")
-        XCTAssertEqual(schedule.entry(atMinute: 299)?.brightness, 0)
-        XCTAssertEqual(schedule.entry(atMinute: 299)?.kelvin, 2300)
-        XCTAssertEqual(schedule.entry(atMinute: 300)?.brightness, 100)
-        XCTAssertEqual(schedule.entry(atMinute: 1020)?.brightness, 90)
-        XCTAssertEqual(schedule.entry(atMinute: 1439)?.brightness, 0)
-        XCTAssertNil(Schedule(text: "").entry(atMinute: 0))
+        let schedule = Schedule(kind: .color, text: "2300 2300\n0500 6500\n17 5000")
+        XCTAssertEqual(schedule.entry(atMinute: 299)?.value, 2300)
+        XCTAssertEqual(schedule.entry(atMinute: 300)?.value, 6500)
+        XCTAssertEqual(schedule.entry(atMinute: 1020)?.value, 5000)
+        XCTAssertEqual(schedule.entry(atMinute: 1439)?.value, 2300)
+        XCTAssertNil(Schedule(kind: .color, text: "").entry(atMinute: 0))
     }
 
     func testBadLinesAreReportedAndSkipped() {
-        let schedule = Schedule(text: "0500 100 # morning\n2500 10\n0560 10\n0600 101\nabcd 5\n0700\n0800 50 900000")
+        let text = "0500 100 # morning\n2500 10\n0560 10\n0600 101\nabcd 5\n0700\n0800 50"
+        let schedule = Schedule(kind: .brightness, text: text)
         XCTAssertEqual(schedule.badLines, [2, 3, 4, 5, 6])
-        XCTAssertEqual(schedule.entries.map(\.brightness), [100, 50])
-        XCTAssertEqual(schedule.entries.last?.kelvin, 6500)
+        XCTAssertEqual(schedule.entries.map(\.value), [100, 50])
+        XCTAssertEqual(Schedule(kind: .color, text: "0800 50\n0900 900000").badLines, [1])
+        XCTAssertEqual(Schedule(kind: .color, text: "0900 900000").entries.map(\.value), [6500])
+    }
+
+    func testNextChangeSkipsEqualValuesAndWraps() {
+        let schedule = Schedule(kind: .brightness, text: "0500 100\n0900 100\n1700 90\n2300 0")
+        XCTAssertEqual(schedule.nextChange(afterMinute: 400)?.minuteOfDay, 1020)
+        XCTAssertEqual(schedule.nextChange(afterMinute: 1400)?.minuteOfDay, 300)
+        XCTAssertNil(Schedule(kind: .brightness, text: "0500 100").nextChange(afterMinute: 0))
+    }
+
+    func testCombinedFileSplitsIntoTwoSchedules() throws {
+        let split = try XCTUnwrap(Schedule.splitCombined("0500 100 6500\n2200 1 2700\n2300 0 2300"))
+        XCTAssertEqual(split.brightness.entries.map(\.value), [100, 1, 0])
+        XCTAssertEqual(split.color.entries.map(\.value), [6500, 2700, 2300])
+    }
+
+    func testSavedTextReadsBackTheSame() {
+        for kind in [ScheduleKind.brightness, .color] {
+            let schedule = Schedule(kind: kind, entries: [.init(minuteOfDay: 1325, value: kind.range.lowerBound),
+                                                          .init(minuteOfDay: 5, value: kind.range.upperBound)])
+            XCTAssertEqual(Schedule(kind: kind, text: schedule.text), schedule)
+        }
     }
 }
 

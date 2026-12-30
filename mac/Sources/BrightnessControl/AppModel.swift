@@ -1,19 +1,28 @@
 import AppKit
 import BrightnessCore
+import CPrivateDisplay
 import ServiceManagement
 
 @MainActor
 final class AppModel: ObservableObject {
-    @Published private(set) var brightness = 100
-    @Published private(set) var kelvin = ColorTemperature.neutral
-    @Published private(set) var status = "Running"
-    @Published var overrideSchedule = false {
-        didSet { if !overrideSchedule { applySchedule() } }
+    enum NightShift {
+        case off, scheduled, on
+
+        /// Scheduled counts too: Night Shift would otherwise start on top of our tint.
+        static func current() -> NightShift {
+            let state = NightShiftRead()
+            return state.on ? .on : state.scheduled ? .scheduled : .off
+        }
     }
+
+    let brightness = Channel(kind: .brightness)
+    let color = Channel(kind: .color)
+    @Published var nightShift = NightShift.off
+    @Published var minute = 0
     @Published var includeBuiltIn: Bool {
         didSet {
             UserDefaults.standard.set(includeBuiltIn, forKey: Keys.includeBuiltIn)
-            if includeBuiltIn { BuiltInDisplay.setBrightness(brightness) }
+            if includeBuiltIn { BuiltInDisplay.setBrightness(brightness.value) }
         }
     }
     @Published var useOverlay: Bool {
@@ -46,12 +55,13 @@ final class AppModel: ObservableObject {
     }
 
     func start() {
-        applySchedule()
-        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+        brightness.onOverrideChange = { [weak self] in self?.refresh() }
+        color.onOverrideChange = { [weak self] in self?.refresh() }
+        NightShiftObserve { [weak self] in
+            DispatchQueue.main.async { self?.applyColor() }
         }
-        RunLoop.main.add(timer, forMode: .common)
-        minuteTimer = timer
+        refresh()
+        minuteTimer = schedule(every: 60) { [weak self] _ in self?.refresh() }
     }
 
     func stop() {
@@ -62,83 +72,69 @@ final class AppModel: ObservableObject {
 
     /// Runs every minute, and after waking or a change of screens.
     func refresh() {
-        if overrideSchedule {
-            applyBrightness()
-            tint.apply(shownKelvin)
-        } else {
-            applySchedule()
-        }
-    }
-
-    // MARK: Schedule
-
-    func applySchedule() {
-        guard let text = try? String(contentsOf: ScheduleFile.url, encoding: .utf8) else {
-            status = "Can't read the schedule file"
-            return
-        }
-        let schedule = Schedule(text: text)
-        if schedule.badLines.isEmpty {
-            status = schedule.entries.isEmpty ? "The schedule is empty" : "Running"
-        } else {
-            let lines = schedule.badLines.map(String.init).joined(separator: ", ")
-            status = "Running, but can't read schedule line \(lines)"
-        }
-        guard let entry = schedule.entry(at: Date()) else { return }
-
+        let time = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        minute = (time.hour ?? 0) * 60 + (time.minute ?? 0)
+        brightness.update(minute: minute)
+        color.update(minute: minute)
         sliderTimer?.invalidate()
-        brightness = entry.brightness
-        kelvin = entry.kelvin
         applyBrightness()
-        fadeTint(to: entry.kelvin)
+        applyColor()
     }
 
-    // MARK: Sliders
+    // MARK: Changes from the window
 
-    func moveBrightness(to value: Int) {
-        guard value != brightness else { return }
-        brightness = value
+    func moveSlider(_ channel: Channel, to value: Int) {
+        guard value != channel.value else { return }
+        channel.setValue(value)
+        if channel === color { return applyColor(fading: false) }
         sliderTimer?.invalidate()
-        let timer = Timer(timeInterval: 0.1, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applyBrightness() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        sliderTimer = timer
+        sliderTimer = schedule(every: 0.1, repeats: false) { [weak self] _ in self?.applyBrightness() }
     }
 
-    func moveKelvin(to value: Int) {
-        guard value != kelvin else { return }
-        fadeTimer?.invalidate()
-        kelvin = value
-        shownKelvin = value
-        tint.apply(value)
+    func save(_ schedule: Schedule) throws {
+        try ScheduleFile.save(schedule)
+        refresh()
     }
 
     // MARK: Applying
 
     private func applyBrightness() {
-        monitors.setBrightness(brightness)
-        if includeBuiltIn { BuiltInDisplay.setBrightness(brightness) }
+        monitors.setBrightness(brightness.value)
+        if includeBuiltIn { BuiltInDisplay.setBrightness(brightness.value) }
     }
 
-    /// Scheduled color changes ease in over three seconds.
-    private func fadeTint(to target: Int) {
+    /// Every color change comes through here, so Night Shift is checked before each one.
+    private func applyColor(fading: Bool = true) {
+        let current = NightShift.current()
+        if current != nightShift { nightShift = current }
+        let target = current == .off ? color.value : ColorTemperature.neutral
+
         fadeTimer?.invalidate()
         let start = shownKelvin
-        guard start != target else { return tint.apply(target) }
+        guard fading, start != target else {
+            shownKelvin = target
+            return tint.apply(target)
+        }
+        // Scheduled changes ease in over three seconds.
         let steps = 60
         var step = 0
-        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] timer in
-            MainActor.assumeIsolated {
-                guard let self else { return timer.invalidate() }
-                step += 1
-                self.shownKelvin = start + (target - start) * step / steps
-                self.tint.apply(self.shownKelvin)
-                if step == steps { timer.invalidate() }
-            }
+        fadeTimer = schedule(every: 0.05) { [weak self] timer in
+            guard let self else { return timer.invalidate() }
+            step += 1
+            self.shownKelvin = start + (target - start) * step / steps
+            self.tint.apply(self.shownKelvin)
+            if step == steps { timer.invalidate() }
         }
+    }
+
+    private func schedule(every interval: TimeInterval, repeats: Bool = true,
+                          _ action: @escaping @MainActor (Timer) -> Void) -> Timer {
+        let timer = Timer(timeInterval: interval, repeats: repeats) { timer in
+            MainActor.assumeIsolated { action(timer) }
+        }
+        // Keeps running while a menu is open or a slider is dragged.
         RunLoop.main.add(timer, forMode: .common)
-        fadeTimer = timer
+        return timer
     }
 
     // MARK: Settings
@@ -151,30 +147,5 @@ final class AppModel: ObservableObject {
         }
         startsAtLogin = SMAppService.mainApp.status == .enabled
         if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
-    }
-
-    func openScheduleFile() {
-        do {
-            try ScheduleFile.createIfMissing()
-            NSWorkspace.shared.open(ScheduleFile.url)
-        } catch {
-            NSAlert(error: error).runModal()
-        }
-    }
-}
-
-enum ScheduleFile {
-    /// Outside the app, so that installing a new version keeps the user's schedule.
-    static let url = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/BrightnessControl/schedule.txt")
-
-    static func createIfMissing() throws {
-        let files = FileManager.default
-        guard !files.fileExists(atPath: url.path) else { return }
-        guard let bundled = Bundle.main.url(forResource: "schedule", withExtension: "txt") else {
-            throw CocoaError(.fileNoSuchFile)
-        }
-        try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try files.copyItem(at: bundled, to: url)
     }
 }

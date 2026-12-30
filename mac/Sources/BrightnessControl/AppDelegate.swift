@@ -1,4 +1,5 @@
 import AppKit
+import BrightnessCore
 import Combine
 import SwiftUI
 
@@ -8,12 +9,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var window: NSWindow!
     private var statusItem: NSStatusItem!
     private let summaryItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let overrideItem = NSMenuItem(title: "Override Schedule", action: #selector(toggleOverride), keyEquivalent: "")
+    private let overrideBrightness = NSMenuItem(title: "Override Brightness Schedule",
+                                                action: #selector(toggleOverride), keyEquivalent: "")
+    private let overrideColor = NSMenuItem(title: "Override Color Schedule",
+                                           action: #selector(toggleOverride), keyEquivalent: "")
     private var observers: Set<AnyCancellable> = []
     private var pendingRefresh: DispatchWorkItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        do { try ScheduleFile.createIfMissing() } catch { NSAlert(error: error).runModal() }
+        do { try ScheduleFile.prepare() } catch { NSAlert(error: error).runModal() }
         setUpMainMenu()
         setUpWindow()
         setUpMenuBar()
@@ -53,6 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window = NSWindow(contentViewController: NSHostingController(rootView: ControlView(model: model)))
         window.title = "BrightnessControl"
         window.styleMask = [.titled, .closable, .miniaturizable]
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = .windowBackgroundColor
         window.isReleasedWhenClosed = false
         // Come to the Space in use instead of staying on the one it was opened in.
         window.collectionBehavior = [.moveToActiveSpace]
@@ -101,27 +107,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(summaryItem)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Show", action: #selector(showWindow), keyEquivalent: ""))
-        menu.addItem(overrideItem)
+        menu.addItem(overrideBrightness)
+        menu.addItem(overrideColor)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         for item in menu.items where item.action != #selector(NSApplication.terminate(_:)) { item.target = self }
         statusItem.menu = menu
 
-        model.$brightness.combineLatest(model.$kelvin)
-            .sink { [weak self] in self?.updateMenuBar(brightness: $0, kelvin: $1) }
+        model.brightness.$value.combineLatest(model.color.$value, model.$nightShift)
+            .sink { [weak self] in self?.updateMenuBar(brightness: $0, kelvin: $1, nightShift: $2) }
             .store(in: &observers)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        overrideItem.state = model.overrideSchedule ? .on : .off
+        overrideBrightness.state = model.brightness.isOverridden ? .on : .off
+        overrideColor.state = model.color.isOverridden ? .on : .off
     }
 
-    @objc private func toggleOverride() {
-        model.overrideSchedule.toggle()
+    @objc private func toggleOverride(_ item: NSMenuItem) {
+        (item === overrideColor ? model.color : model.brightness).isOverridden.toggle()
     }
 
-    private func updateMenuBar(brightness: Int, kelvin: Int) {
-        let summary = "Brightness \(brightness)%, \(kelvin)K"
+    private func updateMenuBar(brightness: Int, kelvin: Int, nightShift: AppModel.NightShift) {
+        let color = nightShift == .off ? ScheduleKind.color.format(kelvin) : "color left to Night Shift"
+        let summary = "Brightness \(brightness)%, \(color)"
         summaryItem.title = summary
         statusItem.button?.image = Self.gauge(brightness)
         statusItem.button?.toolTip = "Brightness Control: \(summary)"

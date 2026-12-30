@@ -1,11 +1,10 @@
-# Schedule format: HHMM brightness color_temperature
-# Example: 2000 40 3800 means 8:00 PM at 40% brightness and 3800K
-# Color temperature is optional: 6500 is normal, lower is warmer (1900 is the warmest).
-0500 100 6500
-1700 90 6500
-1800 80 5500
-1900 60 4500
-2000 40 3800
-2100 20 3200
-2200 1 2700
-2300 0 2300
+# Schedule format: HHMM brightness
+# Example: 0800 100 means 8:00 AM at 100% brightness
+0500 100
+1700 90
+1800 80
+1900 60
+2000 40
+2100 20
+2200 1
+2300 0

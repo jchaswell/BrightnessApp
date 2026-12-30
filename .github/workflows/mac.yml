@@ -27,6 +27,7 @@ jobs:
           support="$HOME/Library/Application Support/BrightnessControl"
           mkdir -p shots "$support"
           "$bin" --diagnose
+          "$bin" --snapshot shots
           echo "0000 40 2700" > "$support/schedule.txt"
           for tint in table overlay; do
             defaults write com.jchaswell.brightnesscontrol useOverlayTint -bool $([ $tint = overlay ] && echo YES || echo NO)
@@ -39,7 +40,16 @@ jobs:
             sleep 2
           done
           screencapture -x shots/after-quit.png
+          # The version 1 file above must have been split in two.
+          grep -x "0000 40" "$support/schedule.txt"
+          grep -x "0000 2700" "$support/color-schedule.txt"
           python3 mac/Tests/check_overlay.py shots/table.png shots/overlay.png
+      - name: Print the window snapshots
+        run: |
+          for f in shots/window-*.png shots/editor-*.png; do
+            sips -s format jpeg -s formatOptions 60 "$f" --out /tmp/s.jpg >/dev/null
+            echo "SNAP $(basename "$f") $(base64 -i /tmp/s.jpg | tr -d '\n')"
+          done
       - run: ditto -c -k --keepParent mac/build/BrightnessControl.app BrightnessControl.zip
       - uses: actions/upload-artifact@v4
         if: always()

@@ -7,7 +7,7 @@ let package = Package(
     targets: [
         // Pure logic, no display access: schedule, color math, DDC packets.
         .target(name: "BrightnessCore"),
-        // Declarations for the private IOKit calls that carry DDC on Apple Silicon.
+        // The private macOS calls for DDC on Apple Silicon and for Night Shift.
         .target(name: "CPrivateDisplay", linkerSettings: [.linkedFramework("IOKit")]),
         .executableTarget(name: "BrightnessControl", dependencies: ["BrightnessCore", "CPrivateDisplay"]),
         .testTarget(name: "BrightnessCoreTests", dependencies: ["BrightnessCore"]),
