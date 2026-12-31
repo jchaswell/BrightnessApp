@@ -1,0 +1,52 @@
+name: Mac app
+
+on:
+  push:
+    paths: ["mac/**", ".github/workflows/mac.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift test --package-path mac
+
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: mac/build.sh
+      - name: Launch the app and take screenshots
+        run: |
+          bin=mac/build/BrightnessControl.app/Contents/MacOS/BrightnessControl
+          support="$HOME/Library/Application Support/BrightnessControl"
+          mkdir -p shots "$support"
+          "$bin" --diagnose
+          "$bin" --snapshot shots
+          echo "0000 40 2700" > "$support/schedule.txt"
+          for tint in table overlay; do
+            defaults write com.jchaswell.brightnesscontrol useOverlayTint -bool $([ $tint = overlay ] && echo YES || echo NO)
+            BRIGHTNESS_CAPTURE_TINT=1 "$bin" & pid=$!
+            sleep 10
+            kill -0 $pid
+            echo "With $tint tint:"; "$bin" --diagnose | grep Display
+            screencapture -x "shots/$tint.png"
+            kill $pid; wait $pid || true
+            sleep 2
+          done
+          screencapture -x shots/after-quit.png
+          # The version 1 file above must have been split in two.
+          grep -x "0000 40" "$support/schedule.txt"
+          grep -x "0000 2700" "$support/color-schedule.txt"
+          python3 mac/Tests/check_overlay.py shots/table.png shots/overlay.png
+      - run: ditto -c -k --keepParent mac/build/BrightnessControl.app BrightnessControl.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: shots }
+      - uses: actions/upload-artifact@v4
+        with: { name: BrightnessControl, path: BrightnessControl.zip }

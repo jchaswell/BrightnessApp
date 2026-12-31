@@ -2,6 +2,8 @@
 
 A Windows application that automatically adjusts monitor brightness based on a schedule, with manual override capability.
 
+There is also a [Mac version](mac/README.md), which adds color temperature.
+
 ## Features
 
 - **Scheduled Brightness**: Automatically adjusts brightness based on time of day
