@@ -25,6 +25,7 @@ final class AppModel: ObservableObject {
             if includeBuiltIn { BuiltInDisplay.setBrightness(brightness.value) }
         }
     }
+    @Published private(set) var monitorOffset: Int
     @Published var useOverlay: Bool {
         didSet {
             UserDefaults.standard.set(useOverlay, forKey: Keys.useOverlay)
@@ -36,6 +37,7 @@ final class AppModel: ObservableObject {
     private enum Keys {
         static let includeBuiltIn = "includeBuiltInScreen"
         static let useOverlay = "useOverlayTint"
+        static let monitorOffset = "externalMonitorOffset"
     }
 
     /// This Mac ignores color tables, so the overlay is the only tint and not a choice.
@@ -50,6 +52,7 @@ final class AppModel: ObservableObject {
     init() {
         let defaults = UserDefaults.standard
         includeBuiltIn = defaults.object(forKey: Keys.includeBuiltIn) as? Bool ?? true
+        monitorOffset = MonitorOffset.clamp(defaults.integer(forKey: Keys.monitorOffset))
         let needsOverlay = ScreenTint.needsOverlay(chip: ScreenTint.chip)
         self.needsOverlay = needsOverlay
         let overlay = needsOverlay || defaults.bool(forKey: Keys.useOverlay)
@@ -90,8 +93,15 @@ final class AppModel: ObservableObject {
         guard value != channel.value else { return }
         channel.setValue(value)
         if channel === color { return applyColor(fading: false) }
-        sliderTimer?.invalidate()
-        sliderTimer = schedule(every: 0.1, repeats: false) { [weak self] _ in self?.applyBrightness() }
+        applyBrightnessSoon()
+    }
+
+    func setMonitorOffset(_ offset: Int) {
+        let offset = MonitorOffset.clamp(offset)
+        guard offset != monitorOffset else { return }
+        monitorOffset = offset
+        UserDefaults.standard.set(offset, forKey: Keys.monitorOffset)
+        applyBrightnessSoon()
     }
 
     func save(_ schedule: Schedule) throws {
@@ -101,8 +111,14 @@ final class AppModel: ObservableObject {
 
     // MARK: Applying
 
+    /// Waits for a pause in the dragging, because monitors are slow to respond.
+    private func applyBrightnessSoon() {
+        sliderTimer?.invalidate()
+        sliderTimer = schedule(every: 0.1, repeats: false) { [weak self] _ in self?.applyBrightness() }
+    }
+
     private func applyBrightness() {
-        monitors.setBrightness(brightness.value)
+        monitors.setBrightness(MonitorOffset.apply(monitorOffset, to: brightness.value))
         if includeBuiltIn { BuiltInDisplay.setBrightness(brightness.value) }
     }
 

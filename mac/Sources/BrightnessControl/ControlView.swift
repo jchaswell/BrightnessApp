@@ -21,6 +21,8 @@ struct ControlView: View {
                                                        set: { model.setStartsAtLogin($0) }))
             Divider()
             SettingRow("Dim the MacBook's own screen", isOn: $model.includeBuiltIn)
+            Divider()
+            MonitorOffsetRow(brightness: model.brightness, model: model)
             if !model.needsOverlay {
                 Divider()
                 SettingRow("Tint with an overlay", detail: "Turn on if the colors don't change",
@@ -52,6 +54,40 @@ private struct SettingRow: View {
         }
         .toggleStyle(.switch)
         .controlSize(.small)
+    }
+}
+
+private struct MonitorOffsetRow: View {
+    @ObservedObject var brightness: Channel
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("External monitor offset")
+                Text("Monitors now at \(MonitorOffset.apply(model.monitorOffset, to: brightness.value))%")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            .fixedSize()
+            Slider(value: Binding(get: { Double(model.monitorOffset) },
+                                  set: { model.setMonitorOffset(Int($0.rounded())) }),
+                   in: Double(MonitorOffset.range.lowerBound)...Double(MonitorOffset.range.upperBound)) {
+                Text("External monitor offset")
+            }
+            .labelsHidden()
+            .controlSize(.small)
+            // The slider alone is too coarse for single steps.
+            Stepper(value: Binding(get: { model.monitorOffset }, set: { model.setMonitorOffset($0) }),
+                    in: MonitorOffset.range) {
+                Text(MonitorOffset.format(model.monitorOffset))
+                    .monospacedDigit()
+                    .frame(width: 48, alignment: .trailing)
+            }
+            .controlSize(.small)
+            .fixedSize()
+        }
     }
 }
 
