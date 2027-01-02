@@ -52,7 +52,9 @@ final class ScheduleTests: XCTestCase {
 final class MonitorOffsetTests: XCTestCase {
     func testOffsetStaysWithinBrightnessRange() {
         XCTAssertEqual(MonitorOffset.apply(-20, to: 60), 40)
-        XCTAssertEqual(MonitorOffset.apply(-20, to: 1), 0)
+        XCTAssertEqual(MonitorOffset.apply(-20, to: 1), 1)
+        XCTAssertEqual(MonitorOffset.apply(-30, to: 30), 1)
+        XCTAssertEqual(MonitorOffset.apply(-30, to: 0), 0)
         XCTAssertEqual(MonitorOffset.apply(20, to: 90), 100)
         XCTAssertEqual(MonitorOffset.apply(0, to: 1), 1)
     }

@@ -5,9 +5,9 @@ public enum MonitorOffset {
 
     public static func clamp(_ offset: Int) -> Int { min(max(offset, range.lowerBound), range.upperBound) }
 
+    /// The offset stops at 1%. Only a brightness that is 0% itself gives 0%.
     public static func apply(_ offset: Int, to brightness: Int) -> Int {
-        let range = ScheduleKind.brightness.range
-        return min(max(brightness + offset, range.lowerBound), range.upperBound)
+        min(max(brightness + offset, min(brightness, 1)), ScheduleKind.brightness.range.upperBound)
     }
 
     public static func format(_ offset: Int) -> String {
